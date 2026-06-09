@@ -1,0 +1,10 @@
+{
+  "name": "FootScan",
+  "description": "Analyze your arch, track foot health, and get custom footwear recommendations using AI vision.",
+  "requestFramePermissions": [
+    "camera"
+  ],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

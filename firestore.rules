@@ -1,0 +1,134 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidUserPublic(data) {
+      return data.keys().hasAll(['displayName', 'bestScore', 'isPremium', 'createdAt', 'updatedAt'])
+        && data.keys().size() == 5
+        && data.displayName is string && data.displayName.size() <= 50
+        && data.bestScore is number && data.bestScore >= 0 && data.bestScore <= 100
+        && data.isPremium is bool
+        && data.createdAt == request.time
+        && data.updatedAt == request.time;
+    }
+
+    function isValidUserPublicUpdate(data, existingData) {
+      return data.displayName is string && data.displayName.size() <= 50
+        && data.bestScore is number && data.bestScore >= 0 && data.bestScore <= 100
+        && data.isPremium is bool
+        && data.createdAt == existingData.createdAt
+        && data.updatedAt == request.time;
+    }
+
+    function isValidUserPrivate(data) {
+      return data.keys().hasAll(['email', 'createdAt', 'updatedAt'])
+        && data.keys().size() == 3
+        && data.email is string && data.email.size() <= 100
+        && data.createdAt == request.time
+        && data.updatedAt == request.time;
+    }
+
+    function isValidUserPrivateUpdate(data, existingData) {
+      return data.email is string && data.email.size() <= 100
+        && data.createdAt == existingData.createdAt
+        && data.updatedAt == request.time;
+    }
+
+    function isValidScan(data) {
+      return data.keys().hasAll(['score', 'archType', 'details', 'recommendations', 'pronationScale', 'pronationType', 'stabilityScore', 'pressureDistribution', 'premiumInsights', 'createdAt', 'updatedAt'])
+        && data.keys().size() == 11
+        && data.score is number && data.score >= 0 && data.score <= 100
+        && data.archType is string && data.archType.size() <= 50
+        && data.details is string && data.details.size() <= 1000
+        && data.recommendations is list && data.recommendations.size() <= 10
+        && data.pronationScale is number && data.pronationScale >= -10 && data.pronationScale <= 10
+        && data.pronationType is string && data.pronationType.size() <= 50
+        && data.stabilityScore is number && data.stabilityScore >= 0 && data.stabilityScore <= 100
+        && data.pressureDistribution is string && data.pressureDistribution.size() <= 50
+        && data.premiumInsights is list && data.premiumInsights.size() <= 10
+        && data.createdAt == request.time
+        && data.updatedAt == request.time;
+    }
+
+    function isValidScanUpdate(data, existingData) {
+      return data.score is number && data.score >= 0 && data.score <= 100
+        && data.archType is string && data.archType.size() <= 50
+        && data.details is string && data.details.size() <= 1000
+        && data.recommendations is list && data.recommendations.size() <= 10
+        && data.pronationScale is number && data.pronationScale >= -10 && data.pronationScale <= 10
+        && data.pronationType is string && data.pronationType.size() <= 50
+        && data.stabilityScore is number && data.stabilityScore >= 0 && data.stabilityScore <= 100
+        && data.pressureDistribution is string && data.pressureDistribution.size() <= 50
+        && data.premiumInsights is list && data.premiumInsights.size() <= 10
+        && data.createdAt == existingData.createdAt
+        && data.updatedAt == request.time;
+    }
+
+    match /users/{userId} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn() 
+        && request.auth.uid == userId
+        && isValidId(userId)
+        && isValidUserPublic(incoming());
+      allow update: if isSignedIn()
+        && request.auth.uid == userId
+        && isValidId(userId)
+        && isValidUserPublicUpdate(incoming(), existing())
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'bestScore', 'isPremium', 'updatedAt'])
+        );
+    }
+
+    match /users/{userId}/private/info {
+      allow read: if isSignedIn() && request.auth.uid == userId;
+      allow create: if isSignedIn()
+        && request.auth.uid == userId
+        && isValidId(userId)
+        && isValidUserPrivate(incoming());
+      allow update: if isSignedIn()
+        && request.auth.uid == userId
+        && isValidId(userId)
+        && isValidUserPrivateUpdate(incoming(), existing())
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly(['email', 'updatedAt'])
+        );
+    }
+
+    match /users/{userId}/scans/{scanId} {
+      allow read: if isSignedIn() && request.auth.uid == userId;
+      allow create: if isSignedIn()
+        && request.auth.uid == userId
+        && isValidId(userId)
+        && isValidId(scanId)
+        && isValidScan(incoming());
+      allow update: if isSignedIn()
+        && request.auth.uid == userId
+        && isValidId(userId)
+        && isValidId(scanId)
+        && isValidScanUpdate(incoming(), existing())
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly(['score', 'archType', 'details', 'recommendations', 'pronationScale', 'pronationType', 'stabilityScore', 'pressureDistribution', 'premiumInsights', 'updatedAt'])
+        );
+      allow delete: if isSignedIn() && request.auth.uid == userId && isValidId(userId) && isValidId(scanId);
+    }
+  }
+}
